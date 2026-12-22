@@ -1,5 +1,7 @@
 # Codex Notes
 
+- 2026-12-22: Version 254: Kept link-widget URL and label paste native and plain text by isolating the editor from the canvas rich-text paste handler.
+
 - 2026-10-23: Version 253: Made recorder loops use a longer true overlap where the incoming iteration starts before the outgoing one ends and continues as the active player, and lengthened the subtle transport fades.
 
 - 2026-10-23: Version 252: Added subtle recorder start/pause/stop fades and a short automatic overlap around loop boundaries, preventing encoded audio seams without changing playback controls or routing.
