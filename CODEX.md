@@ -1,5 +1,7 @@
 # Codex Notes
 
+- 2026-12-23: Version 256: Made fly-to-selection use the physical F key regardless of keyboard language, with existing shortcut guards unchanged.
+
 - 2026-12-23: Version 255: Added F to fly to selected canvas items using the existing camera animation, while preserving text editing and musical keyboard controls.
 
 - 2026-12-22: Version 254: Kept link-widget URL and label paste native and plain text by isolating the editor from the canvas rich-text paste handler.
