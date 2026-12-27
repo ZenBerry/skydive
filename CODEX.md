@@ -1,5 +1,7 @@
 # Codex Notes
 
+- 2026-12-27: Version 257: Restored equal-spacing guides for multiline text of similar font size and kept the editing caret visible through camera panning instead of native viewport scrolling, preserving zoom and selection alignment.
+
 - 2026-12-23: Version 256: Made fly-to-selection use the physical F key regardless of keyboard language, with existing shortcut guards unchanged.
 
 - 2026-12-23: Version 255: Added F to fly to selected canvas items using the existing camera animation, while preserving text editing and musical keyboard controls.
