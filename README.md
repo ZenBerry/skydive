@@ -81,6 +81,7 @@ Keyboard shortcuts:
 
 
 - Number keys `1` to `9` resize selected nodes.
+- `Ctrl`/`Cmd` + `Alt` + `C` copies the size of one selected node; `Ctrl`/`Cmd` + `Alt` + `V` pastes it onto selected nodes.
 - `F` flies to the selected canvas item or group.
 - `=` aligns selected nodes into a column.
 - `Shift` + `Enter` creates a new line.

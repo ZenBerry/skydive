@@ -1,5 +1,7 @@
 # Codex Notes
 
+- 2026-12-28: Version 258: Added Ctrl/Cmd+Alt+C/V shortcuts for copying and pasting node size, using physical keys and the existing node-size clipboard while preserving text editing.
+
 - 2026-12-27: Version 257: Restored equal-spacing guides for multiline text of similar font size and kept the editing caret visible through camera panning instead of native viewport scrolling, preserving zoom and selection alignment.
 
 - 2026-12-23: Version 256: Made fly-to-selection use the physical F key regardless of keyboard language, with existing shortcut guards unchanged.
