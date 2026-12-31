@@ -239,7 +239,7 @@
     },
     {
       "id": "chord",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "title": "Chord",
       "description": "Play a small guitar-tab chord.",
       "aliases": ["guitar", "tab"],
@@ -254,7 +254,8 @@
             "type": "array",
             "items": { "type": "string" }
           },
-          "editing": { "type": "boolean" }
+          "editing": { "type": "boolean" },
+          "empty": { "type": "boolean" }
         }
       }
     },

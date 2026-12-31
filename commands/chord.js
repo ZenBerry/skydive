@@ -25,6 +25,7 @@
   };
   const runtimes = new WeakMap();
   const playbackControllers = new WeakMap();
+  const scanControllers = new WeakMap();
 
   function normalizeFret(value) {
     const raw = String(value || "").trim().toLowerCase();
@@ -219,16 +220,26 @@
       return {
         frets: parseFrets(context.args).join(" "),
         tuning: DEFAULT_TUNING.slice(),
-        editing: false
+        editing: false,
+        empty: !String(context.args || "").trim()
       };
     },
 
     destroy(container) {
       clearRuntime(container);
       playbackControllers.delete(container);
+      const scan = scanControllers.get(container);
+      if (scan) scan.abort();
+      scanControllers.delete(container);
+    },
+
+    scanAudio(container, url, isCurrent) {
+      const scan = scanControllers.get(container);
+      if (scan) void scan.start(url, isCurrent);
     },
 
     getTitle(state) {
+      if (state && state.empty) return "Chord";
       return parseFrets((state && state.frets) || "").join(" ");
     },
 
@@ -257,8 +268,10 @@
           <div class="chord-strings" aria-label="Guitar strings"></div>
           <div class="chord-actions">
             <button class="chord-button" type="button" data-command-interactive data-action="play">Play</button>
+            <button class="chord-button" type="button" data-command-interactive data-action="scan">Scan</button>
             <button class="chord-button" type="button" data-command-interactive data-action="edit" aria-pressed="${editing ? "true" : "false"}">${editing ? "Save" : "Edit"}</button>
           </div>
+          <div class="chord-status" role="status" hidden></div>
         </div>
       `;
 
@@ -354,6 +367,14 @@
           outline: 0.08em solid rgba(63, 51, 40, 0.25);
         }
 
+        .chord-status {
+          max-width: 16em;
+          font: 400 0.42em/1.3 "Myriad Pro", "Roboto", "Helvetica Neue", Arial, sans-serif;
+          color: #7b6650;
+        }
+
+        .chord-status[hidden] { display: none; }
+
         .chord-actions {
           display: flex;
           gap: 0.25em;
@@ -406,7 +427,7 @@
         } else {
           const fretText = document.createElement("span");
           fretText.className = "chord-value";
-          fretText.textContent = fret;
+          fretText.textContent = state && state.empty ? "·" : fret;
           fretText.dataset.value = fret;
           string.appendChild(fretText);
         }
@@ -500,6 +521,7 @@
         updateState({
           ...state,
           ...readInputs(),
+          empty: editing ? false : Boolean(state && state.empty),
           editing: nextEditing
         });
       }
@@ -508,8 +530,79 @@
         saveInputs(!editing);
       });
 
+      const status = card.querySelector(".chord-status");
+      const showStatus = (message) => {
+        status.textContent = message;
+        status.hidden = !message;
+      };
+      const scan = {
+        controller: null,
+        abort() {
+          if (this.controller) this.controller.abort();
+          this.controller = null;
+        },
+        async start(url, isCurrent) {
+          this.abort();
+          if (editing) {
+            showStatus("Save the chord before scanning.");
+            return;
+          }
+          const controller = new AbortController();
+          this.controller = controller;
+          showStatus("Scanning audio…");
+          let audioContext;
+          try {
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok) throw new Error("Could not load the audio.");
+            const limit = 32 * 1024 * 1024;
+            if (Number(response.headers.get("content-length")) > limit) throw new Error("Audio file is too large.");
+            const bytes = await response.arrayBuffer();
+            if (bytes.byteLength > limit) throw new Error("Audio file is too large.");
+            const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            const Audio = window.AudioContext || window.webkitAudioContext;
+            if (!Offline && !Audio) throw new Error("Audio decoding is not supported.");
+            audioContext = Offline ? new Offline(1, 1, 44100) : new Audio();
+            const buffer = await audioContext.decodeAudioData(bytes);
+            if (buffer.duration > 30) throw new Error("Use a single chord recording up to 30 seconds long.");
+            let channel = buffer.getChannelData(0), loudness = -1;
+            for (let c = 0; c < buffer.numberOfChannels; c++) {
+              const data = buffer.getChannelData(c);
+              let energy = 0;
+              for (let i = 0; i < data.length; i += 32) energy += data[i] * data[i];
+              if (energy > loudness) { channel = data; loudness = energy; }
+            }
+            const openMidi = tuning.map((note, index) => {
+              const midi = noteToMidi(note, index);
+              return midi === null ? NaN : midi - (/-?\d+$/.test(note) ? 0 : 12);
+            });
+            const frets = window.SkydiveChordAnalysis.analyze(channel, buffer.sampleRate, openMidi);
+            if (controller.signal.aborted || this.controller !== controller || !container.isConnected || !isCurrent()) return;
+            updateState({ ...state, frets, tuning, empty: false, editing: false });
+          } catch (error) {
+            if (!controller.signal.aborted && this.controller === controller && container.isConnected) {
+              showStatus(error instanceof TypeError ? "Could not load or decode the audio." : error.message || "Could not scan audio.");
+            }
+          } finally {
+            if (audioContext && typeof audioContext.close === "function" && audioContext.state !== "closed") {
+              void audioContext.close().catch(() => {});
+            }
+            if (this.controller === controller) this.controller = null;
+          }
+        }
+      };
+      scanControllers.set(container, scan);
+      card.querySelector('[data-action="scan"]').addEventListener("click", () => {
+        if (typeof context.scanIncomingChord !== "function" || !context.scanIncomingChord()) {
+          showStatus("Connect one recorded audio widget to this chord with an arrow.");
+        }
+      });
+
       let loop = false;
       const play = () => {
+        if (state && state.empty && !editing) {
+          showStatus("Connect audio and scan, or edit the chord first.");
+          return;
+        }
         const next = {
           ...state,
           ...readInputs(),

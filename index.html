@@ -1670,6 +1670,7 @@
   <script src="/commands/file.js"></script>
   <script src="/commands/theme.js"></script>
   <script src="/commands/rec.js"></script>
+  <script src="/assets/chord-analysis.js"></script>
   <script src="/commands/chord.js"></script>
   <script src="/commands/delorean.js"></script>
   <script src="/commands/days.js"></script>
@@ -1786,7 +1787,7 @@
     const STORAGE_KEY = "mindmap.v1";
     const SHARED_SPACE_CACHE_KEY = "skydive.sharedSpaceCache.v1";
     const VIEWPORT_STORAGE_KEY = "skydive.viewport.v1";
-    const APP_VERSION = 258; // Increment once for each commit.
+    const APP_VERSION = 259; // Increment once for each commit.
     const TEMPLATES_URL = "/.netlify/functions/templates";
     const REALTIME_CONFIG_URL = "/.netlify/functions/realtime-config";
     const SUPABASE_JS_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -6065,6 +6066,7 @@
       });
       renderLineConnections();
       refreshCommandAudioOutputs();
+      if (kind === LINE_KIND_ARROW) scanIncomingChord(targetNode, true);
       scheduleAutosave();
       return true;
     }
@@ -8781,6 +8783,7 @@
         getSpaceText: getSpaceTextSnapshot,
         getSpaceTextVersion: () => spaceTextVersion,
         startOutgoingArrowTargets: () => startOutgoingArrowTargets(node),
+        scanIncomingChord: () => scanIncomingChord(node),
         controlOutgoingPlaybackTargets: (action, value) => controlOutgoingPlaybackTargets(node, action, value),
         connectAudioOutput: (audioContext, source) => registerCommandAudioOutput(node, audioContext, source),
         connectAudioElement: (mediaElement) => registerCommandAudioElement(node, mediaElement),
@@ -8902,6 +8905,33 @@
         return true;
       }
       return false;
+    }
+
+    function isEmptyChordState(state) {
+      if (!state || state.editing) return false;
+      // Older blank chords were stored as six open strings without an empty flag.
+      return state.empty === true || (state.empty === undefined && state.frets === "0 0 0 0 0 0");
+    }
+
+    function scanIncomingChord(targetNode, automatic = false) {
+      if (!isCommandNode(targetNode) || targetNode.dataset.commandId !== "chord" || !world.contains(targetNode)) return false;
+      const targetId = targetNode.dataset.nodeId;
+      if (automatic && !isEmptyChordState(readCommandState(targetNode))) return false;
+      const sources = lineConnections
+        .filter((line) => !line.deletedAt && isArrowLine(line) && line.to === targetId)
+        .map((line) => ({ line, node: getNodeById(line.from) }))
+        .filter(({ node }) => node && isCommandNode(node) && node.dataset.commandId === "rec" &&
+          !isNodeDeleted(node) && readCommandState(node).status === "uploaded" && readCommandState(node).url);
+      const command = getLoadedStaticCommand("chord");
+      if (sources.length !== 1 || !command || typeof command.scanAudio !== "function") return false;
+      const { line, node } = sources[0];
+      const url = readCommandState(node).url;
+      command.scanAudio(targetNode, url, () =>
+        world.contains(targetNode) && !isNodeDeleted(targetNode) && !line.deletedAt &&
+        world.contains(node) && !isNodeDeleted(node) && readCommandState(node).url === url &&
+        (!automatic || isEmptyChordState(readCommandState(targetNode)))
+      );
+      return true;
     }
 
     function startOutgoingArrowTargets(sourceNode, visitedNodeIds = new Set()) {

@@ -60,6 +60,7 @@ Skydive is built around a few direct primitives:
 - Internal links: copy a node ID, select text inside another node, then link that selection to the target node.
 - Files: drag files onto the canvas to upload them. File widgets can open, download, preview images, and send EPUBs to the separate reader.
 - Audio: drop audio files or use `/rec` to record a voice note with playback, speed, loop, and download controls.
+- Guitar chords: connect an audio widget to a blank `/chord` widget with an arrow to scan it. Play all six strings separately from low to high; strike muted strings for `x`. Use Scan to retry or replace an existing chord. Analysis runs in the browser and supports clips up to 30 seconds.
 - Widgets: slash commands create persistent nodes for stopwatch, timer, file, recorder, Delorean time-travel spaces, and today's date.
 - Mark: `/mark` can chat, manage accounts, list/read spaces, and apply supported Skydive edits through the agent API.
 - Agent API: `/agents` documents the JSON API for external tools that need to inspect or edit spaces safely.
