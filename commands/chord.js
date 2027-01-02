@@ -552,6 +552,10 @@
           showStatus("Scanning audio…");
           let audioContext;
           try {
+            if (!window.SkydiveChordAnalysis && typeof context.loadDependency === "function") {
+              await context.loadDependency("chordAnalysis");
+            }
+            if (controller.signal.aborted) return;
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) throw new Error("Could not load the audio.");
             const limit = 32 * 1024 * 1024;

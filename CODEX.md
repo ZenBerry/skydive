@@ -1,5 +1,7 @@
 # Codex Notes
 
+- 2027-01-02: Version 260: Show the local canvas without waiting for the loader, fetch templates in the background, and load commands and audio dependencies on demand. Cache custom fonts opportunistically without requesting storage permission; keep shared-space boot logic unchanged.
+
 - 2026-12-28: Version 258: Added Ctrl/Cmd+Alt+C/V shortcuts for copying and pasting node size, using physical keys and the existing node-size clipboard while preserving text editing.
 
 - 2026-12-27: Version 257: Restored equal-spacing guides for multiline text of similar font size and kept the editing caret visible through camera panning instead of native viewport scrolling, preserving zoom and selection alignment.

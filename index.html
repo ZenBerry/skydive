@@ -7,14 +7,6 @@
   <script src="/assets/disable-native-zoom.js"></script>
   <script src="https://unpkg.com/@zenberry/quico@latest/dist/quico.js" defer></script>
   <style>
-    @import url("https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap");
-
-    @font-face {
-      font-family: "Myriad Pro";
-      src: url("https://res.cloudinary.com/zenberry/raw/upload/v1752586755/fonts/myriadpro_light.woff2") format("woff2");
-      font-display: swap;
-    }
-
     html, body {
       --skydive-bg: #fff;
       --skydive-text: #111;
@@ -310,6 +302,18 @@
 
     #loading-screen[hidden] {
       display: none;
+    }
+
+    /* Font faces are added only after loading; never hide text while fetching. */
+    @keyframes skydive-font-arrive {
+      from { opacity: 0.82; }
+      to { opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      body.fonts-arriving #world > .text-node:not(.editing):not(.command-node):not([data-floating="true"]) {
+        animation: skydive-font-arrive 260ms cubic-bezier(0.2, 0, 0, 1);
+      }
     }
 
     .text-node {
@@ -1546,7 +1550,7 @@
 </head>
 <body>
   <quico hidden>S</quico>
-  <div id="loading-screen" role="status" aria-live="polite">Loading... 0% done</div>
+  <div id="loading-screen" role="status" aria-live="polite" hidden>Loading... 0% done</div>
   <div id="version-badge-stack" aria-hidden="true">
     <div id="version-counter" aria-label="Application version" hidden></div>
     <div id="canvas-status-badges" hidden>
@@ -1661,23 +1665,6 @@
   <div id="slash-command-menu" hidden></div>
   <input id="open-file-input" type="file" accept=".mind.json,.json,application/json" hidden>
 
-  <script src="https://unpkg.com/wavesurfer.js@7.7.3/dist/wavesurfer.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
-  <script src="/commands/stw.js"></script>
-  <script src="/commands/count.js"></script>
-  <script src="/commands/clicker.js"></script>
-  <script src="/commands/timer.js"></script>
-  <script src="/commands/file.js"></script>
-  <script src="/commands/theme.js"></script>
-  <script src="/commands/rec.js"></script>
-  <script src="/assets/chord-analysis.js"></script>
-  <script src="/commands/chord.js"></script>
-  <script src="/commands/delorean.js"></script>
-  <script src="/commands/days.js"></script>
-  <script src="/commands/business-days.js"></script>
-  <script src="/commands/flashcard.js"></script>
-  <script src="/commands/today.js"></script>
-  <script src="/commands/space.js"></script>
   <script>
     const viewport = document.getElementById("viewport");
     const lineLayer = document.getElementById("line-layer");
@@ -1787,7 +1774,7 @@
     const STORAGE_KEY = "mindmap.v1";
     const SHARED_SPACE_CACHE_KEY = "skydive.sharedSpaceCache.v1";
     const VIEWPORT_STORAGE_KEY = "skydive.viewport.v1";
-    const APP_VERSION = 259; // Increment once for each commit.
+    const APP_VERSION = 260; // Increment once for each commit.
     const TEMPLATES_URL = "/.netlify/functions/templates";
     const REALTIME_CONFIG_URL = "/.netlify/functions/realtime-config";
     const SUPABASE_JS_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -2017,12 +2004,56 @@
     let slashCommandSession = null;
     let slashCommandSelectedIndex = 0;
     const lazyCommandLoads = new Map();
+    const optionalScriptLoads = new Map();
+    const OPTIONAL_SCRIPTS = {
+      fonts: "/assets/skydive-fonts.js",
+      waveform: "https://unpkg.com/wavesurfer.js@7.7.3/dist/wavesurfer.min.js",
+      mp3: "https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js",
+      chordAnalysis: "/assets/chord-analysis.js"
+    };
+
+    function loadOptionalScript(name) {
+      const src = OPTIONAL_SCRIPTS[name];
+      if (!src) return Promise.reject(new Error("Unknown script."));
+      if (optionalScriptLoads.has(name)) return optionalScriptLoads.get(name);
+      const promise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        const fail = () => {
+          clearTimeout(timeout);
+          script.remove();
+          optionalScriptLoads.delete(name);
+          reject(new Error("Could not load " + name + "."));
+        };
+        const timeout = setTimeout(fail, 20000);
+        script.src = src;
+        script.async = true;
+        script.onload = () => { clearTimeout(timeout); resolve(); };
+        script.onerror = fail;
+        document.head.appendChild(script);
+      });
+      optionalScriptLoads.set(name, promise);
+      return promise;
+    }
     const commandAudioOutputs = new Map();
     const commandAudioElements = new WeakMap();
     const audioEqualizerPreviews = new Map();
     const audioVolumePreviews = new Map();
     const AUDIO_EQUALIZER_FREQUENCIES = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
     const LAZY_STATIC_COMMANDS = new Map([
+      ["stw", { id: "stw", title: "Stopwatch", description: "A tiny persistent stopwatch.", aliases: ["stopwatch"], source: "static", script: "/commands/stw.js" }],
+      ["count", { id: "count", title: "Count", description: "Count literal text occurrences in this space.", aliases: ["occurrences", "matches"], acceptsArgs: true, source: "static", script: "/commands/count.js" }],
+      ["clicker", { id: "clicker", title: "Clicker", description: "Track an integer with plus and minus buttons.", aliases: ["counter", "tally"], acceptsArgs: true, source: "static", script: "/commands/clicker.js" }],
+      ["timer", { id: "timer", title: "Timer", description: "A tiny persistent countdown timer.", aliases: ["countdown", "alarm"], acceptsArgs: true, source: "static", script: "/commands/timer.js" }],
+      ["file", { id: "file", title: "File", description: "A draggable uploaded file attachment.", aliases: ["upload", "attachment"], source: "static", script: "/commands/file.js" }],
+      ["theme", { id: "theme", title: "Theme", description: "Apply a VS Code theme to this space.", aliases: ["vscode-theme", "color-theme"], source: "static", script: "/commands/theme.js" }],
+      ["rec", { id: "rec", title: "Recorder", description: "Record a voice note and play its waveform.", aliases: ["record", "audio", "voice", "voice-note"], source: "static", script: "/commands/rec.js" }],
+      ["chord", { id: "chord", title: "Chord", description: "Play a small guitar-tab chord.", acceptsArgs: true, source: "static", script: "/commands/chord.js" }],
+      ["delorean", { id: "delorean", title: "Delorean", description: "Open this space as it looked earlier.", aliases: ["time", "timetravel", "restore"], acceptsArgs: true, source: "static", script: "/commands/delorean.js" }],
+      ["days", { id: "days", title: "Days Until", description: "Count calendar days until a date.", aliases: ["days-until", "until"], acceptsArgs: true, source: "static", script: "/commands/days.js" }],
+      ["business-days", { id: "business-days", title: "Business Days Until", description: "Count weekdays until a date.", aliases: ["business-days-until", "business-days-left", "bdays", "workdays"], acceptsArgs: true, source: "static", script: "/commands/business-days.js" }],
+      ["flashcard", { id: "flashcard", title: "Flashcard", description: "Study a two-sided card.", aliases: ["card", "study"], acceptsArgs: true, source: "static", script: "/commands/flashcard.js" }],
+      ["today", { id: "today", title: "Today", description: "Insert today's date.", aliases: ["date"], source: "static", script: "/commands/today.js" }],
+      ["space", { id: "space", title: "Space", description: "Create a child space link.", aliases: ["new-space"], acceptsArgs: true, source: "static", script: "/commands/space.js", isAvailable: (context) => Boolean(context.currentUser && context.canCreateChildSpace) }],
       ["cam", {
         id: "cam",
         title: "Camera",
@@ -8053,8 +8084,19 @@
         const script = document.createElement("script");
         script.src = lazyCommand.script;
         script.async = true;
-        script.onload = () => resolve(getLoadedStaticCommand(commandId));
-        script.onerror = () => reject(new Error(`Could not load /${commandId}.`));
+        const fail = () => {
+          clearTimeout(timeout);
+          script.remove();
+          reject(new Error("Could not load /" + commandId + "."));
+        };
+        const timeout = setTimeout(fail, 20000);
+        script.onload = () => {
+          clearTimeout(timeout);
+          const command = getLoadedStaticCommand(commandId);
+          if (command) resolve(command);
+          else reject(new Error("Command did not register: " + commandId));
+        };
+        script.onerror = fail;
         document.head.appendChild(script);
       }).finally(() => {
         lazyCommandLoads.delete(commandId);
@@ -8776,6 +8818,7 @@
           replaceCommandNodeWithExternalLink(node, href, label, options)
         ),
         uploadFile: uploadFileToCloudinary,
+        loadDependency: loadOptionalScript,
         createUploadedFileState,
         isActiveSpaceTheme: () => getSpaceThemeNodeId() === (node && node.dataset ? node.dataset.nodeId || "" : ""),
         applySpaceTheme: (palette) => applySpaceThemeFromNode(node, palette),
@@ -8794,6 +8837,17 @@
           window.location.assign(getSpacePathFromSlug(slug));
         }
       };
+    }
+
+    let loadedCommandRefreshFrame = null;
+
+    function scheduleLoadedCommandRefresh() {
+      if (loadedCommandRefreshFrame !== null) return;
+      loadedCommandRefreshFrame = requestAnimationFrame(() => {
+        loadedCommandRefreshFrame = null;
+        refreshCommandAudioOutputs();
+        updateCalcVariables();
+      });
     }
 
     function refreshCommandNodeLayout(node) {
@@ -8827,6 +8881,7 @@
               renderCommandNodeContent(node);
               refreshSelectionBounds();
               updateDocumentTitle();
+              scheduleLoadedCommandRefresh();
             })
             .catch((error) => {
               console.error(error);
@@ -8890,7 +8945,16 @@
       visitedNodeIds.add(nodeId);
 
       const commandId = node.dataset.commandId || "";
-      const command = getLoadedStaticCommand(commandId) || getCommand(commandId);
+      const loadedCommand = getLoadedStaticCommand(commandId);
+      if (!loadedCommand && LAZY_STATIC_COMMANDS.has(commandId)) {
+        void loadLazyCommand(commandId).then(() => {
+          if (!world.contains(node) || isNodeDeleted(node)) return;
+          visitedNodeIds.delete(nodeId);
+          startCommandNode(node, visitedNodeIds);
+        }).catch((error) => console.error("Could not start command:", error));
+        return true;
+      }
+      const command = loadedCommand || getCommand(commandId);
       if (command && typeof command.start === "function") {
         const nextState = command.start(readCommandState(node), getCommandRenderContext(node));
         if (nextState && typeof nextState === "object") {
@@ -8922,8 +8986,15 @@
         .map((line) => ({ line, node: getNodeById(line.from) }))
         .filter(({ node }) => node && isCommandNode(node) && node.dataset.commandId === "rec" &&
           !isNodeDeleted(node) && readCommandState(node).status === "uploaded" && readCommandState(node).url);
+      if (sources.length !== 1) return false;
       const command = getLoadedStaticCommand("chord");
-      if (sources.length !== 1 || !command || typeof command.scanAudio !== "function") return false;
+      if (!command) {
+        void loadLazyCommand("chord").then(() => {
+          if (world.contains(targetNode) && !isNodeDeleted(targetNode)) scanIncomingChord(targetNode, automatic);
+        }).catch((error) => console.error("Could not load chord command:", error));
+        return true;
+      }
+      if (typeof command.scanAudio !== "function") return false;
       const { line, node } = sources[0];
       const url = readCommandState(node).url;
       command.scanAudio(targetNode, url, () =>
@@ -8959,7 +9030,18 @@
         if (line.deletedAt || !isArrowLine(line) || line.from !== sourceId) continue;
         const targetNode = getNodeById(line.to);
         if (!targetNode || !isCommandNode(targetNode) || isFloatingNode(targetNode)) continue;
-        const command = getLoadedStaticCommand(targetNode.dataset.commandId || "");
+        const commandId = targetNode.dataset.commandId || "";
+        const command = getLoadedStaticCommand(commandId);
+        if (!command && (commandId === "rec" || commandId === "chord")) {
+          void loadLazyCommand(commandId).then((loaded) => {
+            if (!line.deletedAt && world.contains(sourceNode) && world.contains(targetNode) &&
+              !isNodeDeleted(targetNode) && typeof loaded.playbackAction === "function") {
+              loaded.playbackAction(targetNode, action, value);
+            }
+          }).catch((error) => console.error("Could not control playback:", error));
+          controlled = true;
+          continue;
+        }
         if (!command || typeof command.playbackAction !== "function") continue;
         controlled = command.playbackAction(targetNode, action, value) || controlled;
       }
@@ -9636,8 +9718,29 @@
     function executeSlashCommand(index = slashCommandSelectedIndex) {
       const session = slashCommandSession;
       if (!session) return;
-      const command = session.commands[index];
-      if (!command) return;
+      const listedCommand = session.commands[index];
+      if (!listedCommand) return;
+      const command = getLoadedStaticCommand(listedCommand.id) || listedCommand;
+      if (LAZY_STATIC_COMMANDS.has(command.id) && !getLoadedStaticCommand(command.id)) {
+        if (session.loadingCommand) return;
+        session.loadingCommand = command.id;
+        void loadLazyCommand(command.id).then((loaded) => {
+          if (!loaded) throw new Error("Command did not register.");
+          const current = slashCommandSession;
+          if (!current || current.node !== session.node || !session.node.isConnected ||
+            current.query !== session.query || current.args !== session.args ||
+            current.tokenStart !== session.tokenStart || current.tokenEnd !== session.tokenEnd) return;
+          const currentIndex = current.commands.findIndex((entry) => entry.id === command.id);
+          if (currentIndex >= 0) executeSlashCommand(currentIndex);
+        }).catch((error) => {
+          console.error(error);
+          if (slashCommandSession !== session) return;
+          session.loadingCommand = "";
+          const hint = slashCommandMenu.querySelectorAll(".slash-command-hint")[index];
+          if (hint) hint.textContent = "Could not load. Try again.";
+        });
+        return;
+      }
       const executionSession = getCommandExecutionSession(command, session.node, session);
 
       const sourceNode = executionSession.node;
@@ -11981,11 +12084,14 @@
 
     async function requestPersistentStorage() {
       if (IS_PLAYGROUND) return;
-      if (!navigator.storage || !navigator.storage.persist) return;
+      if (!navigator.storage || !navigator.storage.persist || !navigator.permissions) return;
       try {
-        await navigator.storage.persist();
+        if (await navigator.storage.persisted()) return;
+        // Never request a permission that could show a browser prompt.
+        const permission = await navigator.permissions.query({ name: "persistent-storage" });
+        if (permission.state === "granted") await navigator.storage.persist();
       } catch (error) {
-        console.error("Could not request persistent storage:", error);
+        // Unsupported permission queries and private browsing are safe fallbacks.
       }
     }
 
@@ -13939,7 +14045,8 @@
     async function loadFromLocalStorage(options = {}) {
       if (IS_PLAYGROUND) return false;
       const reportProgress = typeof options.onProgress === "function" ? options.onProgress : null;
-      const raw = localStorage.getItem(getStorageKey());
+      let raw;
+      try { raw = localStorage.getItem(getStorageKey()); } catch (error) { return false; }
       if (!raw) return false;
       if (reportProgress) reportProgress(0.15);
 
@@ -14660,9 +14767,60 @@
       ensureRemotePointerAnimation();
     }
 
+    let fontArrivalTimer = null;
+
+    function applyLoadedFonts(faces) {
+      if (!faces.length) return;
+      if (getActiveEditingNode()) {
+        document.addEventListener("focusout", () => requestAnimationFrame(() => applyLoadedFonts(faces)), { once: true });
+        return;
+      }
+      document.body.classList.add("fonts-arriving");
+      for (const face of faces) document.fonts.add(face);
+      clearTimeout(fontArrivalTimer);
+      fontArrivalTimer = setTimeout(() => document.body.classList.remove("fonts-arriving"), 300);
+      requestAnimationFrame(() => {
+        render();
+        refreshSelectionBounds();
+        requestLineRender();
+      });
+    }
+
+    function startBackgroundFonts() {
+      if (!document.fonts || typeof FontFace !== "function") return;
+      requestAnimationFrame(() => {
+        void loadOptionalScript("fonts").then(() => window.SkydiveFonts.load())
+          .then(applyLoadedFonts).catch(() => { /* System fonts remain available offline. */ });
+      });
+    }
+
     async function boot() {
       sharedSpaceLoadedFromCache = false;
       sharedCacheValidationPending = false;
+      if (!SHARED_SPACE_SLUG && !IS_PLAYGROUND) {
+        updateDocumentTitle();
+        startTitleHookRefresh();
+        void requestPersistentStorage();
+        // An empty local canvas is ready immediately. Restore saved state before enabling edits.
+        try {
+          if (!localStorage.getItem(getStorageKey())) skipLoadingScreen();
+        } catch (error) {
+          skipLoadingScreen();
+        }
+        void loadGlobalTemplates().then(() => {
+          const editing = getActiveEditingNode();
+          if (editing) updateSlashMenuForNode(editing);
+        });
+        try {
+          if (!await loadFromLocalStorage({ incremental: true })) render();
+        } finally {
+          initializeSessionViewport();
+          focusTargetNodeFromUrl();
+          resetHistoryToCurrentState();
+          skipLoadingScreen();
+        }
+        return;
+      }
       let loadingScreenShown = false;
       showLoadingScreen();
       loadingScreenShown = Boolean(loadingScreen);
@@ -14728,6 +14886,7 @@
 
     initializeMobileExperience();
     void boot();
+    startBackgroundFonts();
   </script>
 </body>
 </html>

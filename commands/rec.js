@@ -977,8 +977,12 @@
         elements.stop.disabled = true;
         if (showSpeedControl) elements.speed.disabled = true;
 
-        const initializePlayer = () => {
+        const initializePlayer = async () => {
           runtime.animationFrame = null;
+          if (runtime.discard || !container.isConnected) return;
+          if (!window.WaveSurfer && typeof context.loadDependency === "function") {
+            try { await context.loadDependency("waveform"); } catch (error) { /* Use native playback. */ }
+          }
           if (runtime.discard || !container.isConnected) return;
           if (!createWaveSurfer(container, audioUrl, elements, runtime, context)) {
             elements.wave.dataset.mode = "empty";
@@ -1090,6 +1094,9 @@
 
             let file = null;
             try {
+              if (!window.lamejs && typeof context.loadDependency === "function") {
+                await context.loadDependency("mp3");
+              }
               const mp3Blob = await encodeMp3(
                 blob,
                 (progress) => {
